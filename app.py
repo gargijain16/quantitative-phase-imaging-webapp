@@ -436,8 +436,9 @@ elif page == "Reconstruction":
 # --------------------------------------------------
 # RESULTS
 # --------------------------------------------------
+
 elif page == "Results & Analysis":
-    st.subheader("📊 Results explorer")
+    st.subheader("📊 Reconstruction Results")
 
     outputs = st.session_state.get("qpi_outputs", [])
 
@@ -447,42 +448,91 @@ elif page == "Results & Analysis":
             range(len(outputs)),
             format_func=lambda i: outputs[i][0]
         )
+
         name, data = outputs[selected]
 
-        with tempfile.NamedTemporaryFile(suffix=".tif") as temp_file:
-            temp_file.write(data)
-            temp_file.flush()
-            image = read_tiff(temp_file.name)
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".tif") as temp_file:
+                temp_file.write(data)
+                temp_file.flush()
+                image = tifffile.imread(temp_file.name)
 
-        if image is not None:
-            st.markdown(f"**Selected output:** `{name}`")
-            st.image(image, caption="Reconstructed phase map", use_container_width=True)
+            array = np.asarray(image)
+            array = np.squeeze(array)
 
-            array = np.asarray(image, dtype=np.float64)
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                card_metric("Image dimensions", f"{array.shape[-1]} × {array.shape[-2]}")
-            with c2:
-                card_metric("Minimum pixel value", f"{np.nanmin(array):.3f}")
-            with c3:
-                card_metric("Maximum pixel value", f"{np.nanmax(array):.3f}")
+            if array.ndim == 3 and array.shape[-1] not in (3, 4):
+                array = array[0]
 
-            fig = px.imshow(
-                array,
-                color_continuous_scale="Viridis",
-                title="Phase map intensity distribution"
-            )
-            fig.update_layout(
-                template="plotly_dark",
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)"
-            )
-            st.plotly_chart(fig, use_container_width=True)
-        else:
-            st.error("Could not read this TIFF output.")
+            if array.ndim not in (2, 3):
+                st.error(f"Unsupported image dimensions: {array.shape}")
+
+            else:
+                display_array = np.nan_to_num(
+                    array.astype(np.float32)
+                )
+
+                low = np.min(display_array)
+                high = np.max(display_array)
+
+                if high > low:
+                    display_array = (
+                        (display_array - low) / (high - low)
+                    )
+                else:
+                    display_array = np.zeros_like(display_array)
+
+                st.markdown(f"**Selected output:** `{name}`")
+
+                st.image(
+    display_array,
+    caption="Reconstructed Phase Map",
+    use_container_width=True,
+    clamp=True
+)
+
+                array = np.asarray(array, dtype=np.float64)
+
+                c1, c2, c3 = st.columns(3)
+
+                with c1:
+                    card_metric(
+                        "Image Dimensions",
+                        f"{array.shape[-1]} × {array.shape[-2]}"
+                    )
+
+                with c2:
+                    card_metric(
+                        "Minimum Pixel Value",
+                        f"{np.nanmin(array):.3f}"
+                    )
+
+                with c3:
+                    card_metric(
+                        "Maximum Pixel Value",
+                        f"{np.nanmax(array):.3f}"
+                    )
+
+                if array.ndim == 2:
+                    fig = px.imshow(
+                        array,
+                        color_continuous_scale="Viridis",
+                        title="Phase Map Intensity Distribution"
+                    )
+
+                    fig.update_layout(
+                        template="plotly_dark",
+                        paper_bgcolor="rgba(0,0,0,0)",
+                        plot_bgcolor="rgba(0,0,0,0)"
+                    )
+
+                    st.plotly_chart(fig, use_container_width=True)
+
+        except Exception as error:
+            st.error(f"Unable to display TIFF image: {error}")
+
     else:
         st.info(
-            "No reconstruction outputs are available in this session yet. "
+            "No reconstruction outputs are available in this session. "
             "Run a reconstruction first."
         )
 

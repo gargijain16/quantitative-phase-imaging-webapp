@@ -4,3 +4,5 @@ numpy
 scipy
 matplotlib
 scikit-image
+plotly
+streamlit
